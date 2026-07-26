@@ -1,0 +1,657 @@
+index.html
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>QPU-24 · Processeur Quantique 3D</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;overflow:hidden;background:#02040a;
+    font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace;color:#cfeaff}
+  #app{position:fixed;inset:0}
+  canvas{display:block}
+
+  .glass{
+    background:linear-gradient(160deg,rgba(12,26,44,.78),rgba(6,12,24,.62));
+    border:1px solid rgba(120,220,255,.18);
+    border-radius:14px;
+    backdrop-filter:blur(10px) saturate(140%);
+    box-shadow:0 10px 40px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.06);
+  }
+
+  #hud{position:absolute;top:18px;left:18px;padding:14px 18px;max-width:330px;pointer-events:none}
+  #hud h1{font-size:16px;letter-spacing:3px;font-weight:600;color:#8ff3ff;text-transform:uppercase}
+  #hud h1 span{color:#ff8ad8}
+  #hud p{font-size:11px;line-height:1.6;color:#8ba9c4;margin-top:8px}
+  .stat{display:flex;justify-content:space-between;font-size:11px;margin-top:5px;color:#9fd7ef}
+  .stat b{color:#fff;font-weight:600}
+  #hud hr{border:0;border-top:1px solid rgba(120,220,255,.15);margin:10px 0}
+
+  #panel{position:absolute;bottom:18px;left:18px;padding:14px;width:300px}
+  .lab{font-size:10px;letter-spacing:2px;color:#6f92ad;text-transform:uppercase;margin-bottom:8px}
+  .row{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px}
+  button{
+    flex:1 1 auto;min-width:56px;cursor:pointer;font:600 11px/1 inherit;letter-spacing:1px;
+    color:#c9f4ff;padding:9px 6px;border-radius:9px;
+    border:1px solid rgba(120,220,255,.28);
+    background:linear-gradient(180deg,rgba(28,64,96,.75),rgba(10,26,44,.75));
+    transition:.18s;
+  }
+  button:hover{color:#fff;border-color:#57e0ff;box-shadow:0 0 16px rgba(60,200,255,.45);transform:translateY(-1px)}
+  button:active{transform:translateY(1px)}
+  button.warn{border-color:rgba(255,140,220,.35);color:#ffc9ef}
+  button.warn:hover{border-color:#ff8ad8;box-shadow:0 0 16px rgba(255,120,210,.45)}
+  .sl{display:flex;align-items:center;gap:9px;font-size:10px;color:#7fa6c0;margin-bottom:9px}
+  .sl span{width:64px;letter-spacing:1px}
+  input[type=range]{-webkit-appearance:none;flex:1;height:3px;border-radius:3px;
+    background:linear-gradient(90deg,#25b7e0,#8b5cff);outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;
+    background:#eaffff;box-shadow:0 0 10px #4fd8ff;cursor:pointer}
+  input[type=range]::-moz-range-thumb{width:13px;height:13px;border:0;border-radius:50%;background:#eaffff;box-shadow:0 0 10px #4fd8ff}
+
+  #info{position:absolute;bottom:18px;right:18px;padding:12px 14px;font-size:11px;line-height:1.8;color:#8ba9c4;max-width:230px}
+  #info b{color:#8ff3ff}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;vertical-align:middle}
+
+  #ket{position:absolute;top:18px;right:18px;padding:12px 16px;font-size:12px;text-align:right}
+  #ket .big{font-size:19px;color:#fff;letter-spacing:1px}
+  #ket .sub{font-size:10px;color:#7fa6c0;margin-top:5px;letter-spacing:1px}
+
+  #load{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    background:#02040a;z-index:50;transition:opacity .8s;font-size:12px;letter-spacing:4px;color:#57e0ff}
+  #load.off{opacity:0;pointer-events:none}
+  @media(max-width:820px){
+    #info{display:none} #panel{width:calc(100% - 36px)} #hud{max-width:calc(100% - 36px)}
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="hud" class="glass">
+  <h1>QPU&#8209;24 <span>// cryo</span></h1>
+  <p>Réseau supraconducteur de 24 transmons couplés par résonateurs. Cliquez un qubit, appliquez des portes.</p>
+  <hr>
+  <div class="stat"><span>Qubits actifs</span><b id="sQ">24</b></div>
+  <div class="stat"><span>Cohérence T₂</span><b id="sT">128 µs</b></div>
+  <div class="stat"><span>Température</span><b id="sK">15 mK</b></div>
+  <div class="stat"><span>Intrication</span><b id="sE">0.00</b></div>
+  <div class="stat"><span>FPS</span><b id="sF">60</b></div>
+</div>
+
+<div id="ket" class="glass">
+  <div class="big" id="kState">|ψ⟩ = |0⟩</div>
+  <div class="sub" id="kSel">AUCUN QUBIT SÉLECTIONNÉ</div>
+</div>
+
+<div id="panel" class="glass">
+  <div class="lab">Portes quantiques</div>
+  <div class="row">
+    <button data-g="H">H</button>
+    <button data-g="X">X</button>
+    <button data-g="Y">Y</button>
+    <button data-g="Z">Z</button>
+    <button data-g="T">T</button>
+  </div>
+  <div class="row">
+    <button data-g="CNOT">CNOT</button>
+    <button data-g="ALLH">H ⊗ ALL</button>
+    <button data-g="RUN" class="warn">ALGORITHME</button>
+  </div>
+  <div class="lab">Contrôles</div>
+  <div class="sl"><span>Fréq.</span><input id="rSpeed" type="range" min="0" max="300" value="100"></div>
+  <div class="sl"><span>Glow</span><input id="rBloom" type="range" min="0" max="250" value="115"></div>
+  <div class="row">
+    <button id="bRot">ORBITE ⟳</button>
+    <button id="bLbl">LABELS</button>
+    <button id="bRst" class="warn">RESET |0⟩</button>
+  </div>
+</div>
+
+<div id="info" class="glass">
+  <div><span class="dot" style="background:#39e6ff;box-shadow:0 0 8px #39e6ff"></span>Transmon (état |0⟩)</div>
+  <div><span class="dot" style="background:#ff5fd2;box-shadow:0 0 8px #ff5fd2"></span>Excité (état |1⟩)</div>
+  <div><span class="dot" style="background:#ffd479;box-shadow:0 0 8px #ffd479"></span>Bus de couplage</div>
+  <div><span class="dot" style="background:#a98bff;box-shadow:0 0 8px #a98bff"></span>Photon micro-onde</div>
+  <div style="margin-top:8px;color:#5c7c94">Glisser = orbite · molette = zoom<br>Clic qubit = sélection</div>
+</div>
+
+<div id="load">INITIALISATION DU CRYOSTAT…</div>
+
+<script type="importmap">
+{"imports":{
+  "three":"https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"
+}}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+
+/* ───────────────── SCENE ───────────────── */
+const app = document.getElementById('app');
+const renderer = new THREE.WebGLRenderer({antialias:true, powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+app.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x02040a);
+scene.fog = new THREE.FogExp2(0x02060e, 0.022);
+
+const camera = new THREE.PerspectiveCamera(48, innerWidth/innerHeight, 0.1, 300);
+camera.position.set(16,13,19);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0,1.2,0);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.minDistance = 7;
+controls.maxDistance = 60;
+controls.maxPolarAngle = Math.PI*0.495;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.55;
+
+/* ───────────────── LIGHTS ───────────────── */
+scene.add(new THREE.HemisphereLight(0x223a5c, 0x03060c, 0.55));
+const key = new THREE.DirectionalLight(0xbfe6ff, 1.15);
+key.position.set(12,20,10); key.castShadow = true;
+key.shadow.mapSize.set(1024,1024);
+key.shadow.camera.left=-18;key.shadow.camera.right=18;
+key.shadow.camera.top=18;key.shadow.camera.bottom=-18;
+scene.add(key);
+const l1 = new THREE.PointLight(0x2fd4ff, 60, 40, 2); l1.position.set(-9,5,-9); scene.add(l1);
+const l2 = new THREE.PointLight(0xff4fc3, 45, 40, 2); l2.position.set(10,4,10); scene.add(l2);
+const spot = new THREE.SpotLight(0xffffff, 90, 40, 0.6, 0.45, 1.6);
+spot.position.set(0,16,0); spot.target.position.set(0,0,0);
+scene.add(spot, spot.target);
+
+/* ───────────────── FLOOR ───────────────── */
+const floor = new THREE.Mesh(
+  new THREE.CircleGeometry(46,72),
+  new THREE.MeshStandardMaterial({color:0x060b14, roughness:0.55, metalness:0.75})
+);
+floor.rotation.x = -Math.PI/2; floor.position.y = -3.2; floor.receiveShadow = true;
+scene.add(floor);
+const grid = new THREE.GridHelper(92,46,0x123a52,0x0a1e2c);
+grid.position.y = -3.18; grid.material.transparent=true; grid.material.opacity=0.5;
+scene.add(grid);
+
+/* ───────────────── CHIP SUBSTRATE ───────────────── */
+const CHIP = 12.4;
+const root = new THREE.Group(); scene.add(root);
+
+const substrate = new THREE.Mesh(
+  new THREE.BoxGeometry(CHIP,0.55,CHIP),
+  new THREE.MeshStandardMaterial({color:0x0a1424, roughness:0.28, metalness:0.85,
+    emissive:0x04121e, emissiveIntensity:0.6})
+);
+substrate.position.y = -0.28; substrate.castShadow = substrate.receiveShadow = true;
+root.add(substrate);
+
+// procedural circuit texture on top face
+function circuitTexture(){
+  const s=1024, c=document.createElement('canvas'); c.width=c.height=s;
+  const g=c.getContext('2d');
+  g.fillStyle='#050d18'; g.fillRect(0,0,s,s);
+  g.strokeStyle='#0d3450'; g.lineWidth=2;
+  for(let i=0;i<=32;i++){const p=i*s/32;g.beginPath();g.moveTo(p,0);g.lineTo(p,s);g.moveTo(0,p);g.lineTo(s,p);g.stroke();}
+  g.strokeStyle='#1fa9d8'; g.lineWidth=3.5;
+  for(let i=0;i<70;i++){
+    let x=Math.floor(Math.random()*32)*s/32, y=Math.floor(Math.random()*32)*s/32;
+    g.beginPath(); g.moveTo(x,y);
+    for(let k=0;k<4;k++){
+      if(Math.random()<0.5) x+= (Math.random()<0.5?-1:1)*s/32*(1+Math.floor(Math.random()*3));
+      else y+= (Math.random()<0.5?-1:1)*s/32*(1+Math.floor(Math.random()*3));
+      g.lineTo(x,y);
+    }
+    g.stroke();
+  }
+  g.fillStyle='#39d8ff';
+  for(let i=0;i<180;i++){
+    const x=Math.random()*s,y=Math.random()*s,w=6+Math.random()*14;
+    g.fillRect(x,y,w,w*0.5);
+  }
+  const t=new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const ctex = circuitTexture();
+const chipTop = new THREE.Mesh(
+  new THREE.PlaneGeometry(CHIP*0.985,CHIP*0.985),
+  new THREE.MeshStandardMaterial({map:ctex, emissiveMap:ctex, emissive:0x2a8fc0,
+    emissiveIntensity:0.55, roughness:0.35, metalness:0.7})
+);
+chipTop.rotation.x=-Math.PI/2; chipTop.position.y=0.001; root.add(chipTop);
+
+// chip frame
+const frameMat = new THREE.MeshStandardMaterial({color:0xb9c6d4, metalness:1, roughness:0.24});
+[[0,0,CHIP/2],[0,0,-CHIP/2],[CHIP/2,0,0],[-CHIP/2,0,0]].forEach((p,i)=>{
+  const horiz = i<2;
+  const m = new THREE.Mesh(new THREE.BoxGeometry(horiz?CHIP+0.5:0.5, 0.75, horiz?0.5:CHIP+0.5), frameMat);
+  m.position.set(p[0],-0.28,p[2]); m.castShadow=true; root.add(m);
+});
+
+/* ───────────────── QUBIT LATTICE ───────────────── */
+const GRID_N = 5, SP = 2.35;
+const qubits = [], links = [];
+const qGroup = new THREE.Group(); root.add(qGroup);
+const labelGroup = new THREE.Group(); root.add(labelGroup);
+
+const padGeo   = new THREE.BoxGeometry(0.95,0.075,0.30);
+const armGeo   = new THREE.BoxGeometry(0.30,0.075,0.95);
+const ringGeo  = new THREE.TorusGeometry(0.78,0.035,8,44);
+const jjGeo    = new THREE.SphereGeometry(0.115,18,14);
+const hitGeo   = new THREE.SphereGeometry(0.95,10,8);
+const hitMat   = new THREE.MeshBasicMaterial({visible:false});
+
+function makeLabel(txt){
+  const c=document.createElement('canvas'); c.width=160;c.height=64;
+  const g=c.getContext('2d');
+  g.font='bold 42px monospace'; g.textAlign='center'; g.textBaseline='middle';
+  g.fillStyle='#9beaff'; g.fillText(txt,80,34);
+  const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace;
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthWrite:false,depthTest:false}));
+  s.scale.set(1.0,0.4,1); return s;
+}
+
+let qi=0;
+for(let r=0;r<GRID_N;r++){
+  for(let c=0;c<GRID_N;c++){
+    // remove central + one corner -> 24 qubits
+    if(r===2&&c===2) continue;
+    const x=(c-(GRID_N-1)/2)*SP, z=(r-(GRID_N-1)/2)*SP;
+    const g=new THREE.Group(); g.position.set(x,0.16,z);
+
+    const mat = new THREE.MeshStandardMaterial({
+      color:0x8fdcff, metalness:1, roughness:0.16,
+      emissive:new THREE.Color(0x39e6ff), emissiveIntensity:0.35
+    });
+    const p1=new THREE.Mesh(padGeo,mat), p2=new THREE.Mesh(armGeo,mat);
+    const ring=new THREE.Mesh(ringGeo,mat); ring.rotation.x=Math.PI/2;
+    const jj=new THREE.Mesh(jjGeo,new THREE.MeshBasicMaterial({color:0xffffff}));
+    jj.position.y=0.1;
+    g.add(p1,p2,ring,jj);
+
+    const hit=new THREE.Mesh(hitGeo,hitMat); g.add(hit);
+    qGroup.add(g);
+
+    const lbl=makeLabel('Q'+qi); lbl.position.set(x,1.15,z); labelGroup.add(lbl);
+
+    qubits.push({id:qi, g, mat, jj, ring, hit, x, z,
+      theta:0, phi:0, freq:5.0+qi*0.037, pulse:0, sel:false, entangled:0, nb:[]});
+    qi++;
+  }
+}
+document.getElementById('sQ').textContent = qubits.length;
+
+/* couplers between neighbours */
+const busMat = new THREE.MeshStandardMaterial({color:0x8a6a2a, metalness:1, roughness:0.3,
+  emissive:new THREE.Color(0xffb545), emissiveIntensity:0.5});
+function findQ(x,z){ return qubits.find(q=>Math.abs(q.x-x)<0.01&&Math.abs(q.z-z)<0.01); }
+
+qubits.forEach(a=>{
+  [[SP,0],[0,SP]].forEach(d=>{
+    const b=findQ(a.x+d[0], a.z+d[1]);
+    if(!b) return;
+    const mid=new THREE.Vector3((a.x+b.x)/2,0.62,(a.z+b.z)/2);
+    const off = (d[0]?1:0)*0.0;
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(a.x,0.2,a.z),
+      new THREE.Vector3(a.x*0.75+b.x*0.25, 0.5, a.z*0.75+b.z*0.25+off),
+      mid,
+      new THREE.Vector3(a.x*0.25+b.x*0.75, 0.5, a.z*0.25+b.z*0.75+off),
+      new THREE.Vector3(b.x,0.2,b.z)
+    ]);
+    const mesh=new THREE.Mesh(new THREE.TubeGeometry(curve,26,0.048,8,false), busMat.clone());
+    root.add(mesh);
+    const lk={a,b,curve,mesh,flash:0};
+    links.push(lk); a.nb.push(lk); b.nb.push(lk);
+  });
+});
+
+/* ───────────────── FEEDLINE (readout bus) ───────────────── */
+const fpts=[];
+for(let i=0;i<=40;i++){
+  const t=i/40, x=-CHIP/2*0.96 + t*CHIP*0.96;
+  fpts.push(new THREE.Vector3(x, 0.9, Math.sin(t*Math.PI*5)*CHIP*0.42));
+}
+const feedCurve = new THREE.CatmullRomCurve3(fpts);
+const feed = new THREE.Mesh(new THREE.TubeGeometry(feedCurve,220,0.055,8,false),
+  new THREE.MeshStandardMaterial({color:0x66e0ff,metalness:1,roughness:0.2,
+    emissive:0x2ec8ff,emissiveIntensity:0.9}));
+root.add(feed);
+const readout = new THREE.Mesh(new THREE.SphereGeometry(0.13,14,12),
+  new THREE.MeshBasicMaterial({color:0xd9ffff}));
+root.add(readout);
+const readGlow = new THREE.PointLight(0x66e6ff, 12, 6, 2); root.add(readGlow);
+
+/* ───────────────── CRYO STAGES + COAX ───────────────── */
+const cryo = new THREE.Group(); root.add(cryo);
+const gold = new THREE.MeshStandardMaterial({color:0xd9a441, metalness:1, roughness:0.32});
+const cu   = new THREE.MeshStandardMaterial({color:0xc07a4a, metalness:1, roughness:0.4});
+[[7.4, 0.20, 8.6, gold],[8.9, 0.18, 7.2, cu],[10.6,0.16, 6.0, gold]].forEach(([y,h,r,m])=>{
+  const plate=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,64,1,true),m);
+  plate.position.y=y; cryo.add(plate);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(r,0.10,10,72),m);
+  ring.rotation.x=Math.PI/2; ring.position.y=y+h/2; cryo.add(ring);
+  const ring2=ring.clone(); ring2.position.y=y-h/2; cryo.add(ring2);
+  const glow=new THREE.Mesh(new THREE.TorusGeometry(r*0.97,0.02,6,72),
+    new THREE.MeshBasicMaterial({color:0x59e2ff})); glow.rotation.x=Math.PI/2; glow.position.y=y;
+  cryo.add(glow);
+});
+// pillars
+for(let i=0;i<6;i++){
+  const a=i/6*Math.PI*2;
+  const p=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.09,11.2,10), cu);
+  p.position.set(Math.cos(a)*5.6, 5.6, Math.sin(a)*5.6); cryo.add(p);
+}
+// coax cables from chip edge up to stages
+const coaxMat = new THREE.MeshStandardMaterial({color:0xe4e9ef, metalness:1, roughness:0.22});
+for(let i=0;i<16;i++){
+  const a=i/16*Math.PI*2;
+  const r0=CHIP/2*0.9, r1=5.2+Math.random()*1.2;
+  const s=new THREE.Vector3(Math.cos(a)*r0, 0.1, Math.sin(a)*r0);
+  const e=new THREE.Vector3(Math.cos(a)*r1, 7.3, Math.sin(a)*r1);
+  const cv=new THREE.CatmullRomCurve3([
+    s, new THREE.Vector3(Math.cos(a)*(r0+1.4),1.6,Math.sin(a)*(r0+1.4)),
+    new THREE.Vector3(Math.cos(a)*(r1+1.0),4.2,Math.sin(a)*(r1+1.0)), e]);
+  const tube=new THREE.Mesh(new THREE.TubeGeometry(cv,34,0.055,7,false), coaxMat);
+  cryo.add(tube);
+  const con=new THREE.Mesh(new THREE.CylinderGeometry(0.14,0.14,0.4,10), gold);
+  con.position.copy(s).setY(0.32); cryo.add(con);
+}
+
+/* ───────────────── BLOCH SPHERE ───────────────── */
+const bloch = new THREE.Group();
+bloch.position.set(CHIP/2+4.6, 2.6, 0);
+scene.add(bloch);
+const bR = 1.55;
+bloch.add(new THREE.Mesh(new THREE.SphereGeometry(bR,26,18),
+  new THREE.MeshBasicMaterial({color:0x2b7fa8, wireframe:true, transparent:true, opacity:0.22})));
+bloch.add(new THREE.Mesh(new THREE.SphereGeometry(bR*0.99,32,24),
+  new THREE.MeshPhysicalMaterial({color:0x0a2438, transparent:true, opacity:0.14,
+    roughness:0.1, metalness:0, transmission:0.6})));
+[[0,0],[Math.PI/2,0],[Math.PI/2,Math.PI/2]].forEach(([rx,ry])=>{
+  const t=new THREE.Mesh(new THREE.TorusGeometry(bR,0.012,6,80),
+    new THREE.MeshBasicMaterial({color:0x59e2ff,transparent:true,opacity:0.55}));
+  t.rotation.set(rx,ry,0); bloch.add(t);
+});
+const axMat=new THREE.MeshBasicMaterial({color:0x7fa8c0,transparent:true,opacity:0.5});
+[['y',0,0,0],['x',0,0,Math.PI/2],['z',Math.PI/2,0,0]].forEach(([,rx,ry,rz])=>{
+  const a=new THREE.Mesh(new THREE.CylinderGeometry(0.008,0.008,bR*2.3,6),axMat);
+  a.rotation.set(rx,ry,rz); bloch.add(a);
+});
+const vec = new THREE.Group();
+const vecStick = new THREE.Mesh(new THREE.CylinderGeometry(0.028,0.028,bR,8),
+  new THREE.MeshBasicMaterial({color:0xff6fd8}));
+vecStick.position.y=bR/2; vec.add(vecStick);
+const vecTip = new THREE.Mesh(new THREE.ConeGeometry(0.10,0.26,12),
+  new THREE.MeshBasicMaterial({color:0xffc2f0}));
+vecTip.position.y=bR+0.09; vec.add(vecTip);
+bloch.add(vec);
+const b0=makeLabel('|0⟩'); b0.position.set(0,bR+0.42,0); b0.scale.set(0.85,0.34,1); bloch.add(b0);
+const b1=makeLabel('|1⟩'); b1.position.set(0,-bR-0.42,0); b1.scale.set(0.85,0.34,1); bloch.add(b1);
+const bt=makeLabel('BLOCH'); bt.position.set(0,bR+1.05,0); bt.scale.set(1.5,0.5,1); bloch.add(bt);
+
+/* ───────────────── PHOTONS ───────────────── */
+const photonMat = new THREE.MeshBasicMaterial({color:0xb79bff});
+const photonGeo = new THREE.SphereGeometry(0.085,10,8);
+const pool=[], active=[];
+for(let i=0;i<90;i++){
+  const m=new THREE.Mesh(photonGeo,photonMat); m.visible=false; root.add(m); pool.push(m);
+}
+function emitPhoton(curve, rev, onEnd){
+  const m=pool.pop(); if(!m) return;
+  m.visible=true;
+  active.push({m,curve,t:0,sp:0.9+Math.random()*0.5,rev,onEnd});
+}
+
+/* ───────────────── AMBIENT PARTICLES ───────────────── */
+const N=1400, pp=new Float32Array(N*3), pc=new Float32Array(N*3);
+for(let i=0;i<N;i++){
+  const r=13+Math.random()*24, a=Math.random()*Math.PI*2;
+  pp[i*3]=Math.cos(a)*r; pp[i*3+1]=-2+Math.random()*18; pp[i*3+2]=Math.sin(a)*r;
+  const c=new THREE.Color().setHSL(0.5+Math.random()*0.28,0.9,0.6);
+  pc[i*3]=c.r;pc[i*3+1]=c.g;pc[i*3+2]=c.b;
+}
+const pg=new THREE.BufferGeometry();
+pg.setAttribute('position',new THREE.BufferAttribute(pp,3));
+pg.setAttribute('color',new THREE.BufferAttribute(pc,3));
+const dust=new THREE.Points(pg,new THREE.PointsMaterial({size:0.09,vertexColors:true,
+  transparent:true,opacity:0.75,blending:THREE.AdditiveBlending,depthWrite:false}));
+scene.add(dust);
+
+/* ───────────────── POST ───────────────── */
+const composer=new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene,camera));
+const bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),1.15,0.75,0.18);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+/* ───────────────── QUANTUM LOGIC ───────────────── */
+let selected=null, speed=1.0;
+const C0=new THREE.Color(0x39e6ff), C1=new THREE.Color(0xff5fd2);
+const selRing = new THREE.Mesh(new THREE.TorusGeometry(1.05,0.03,8,50),
+  new THREE.MeshBasicMaterial({color:0xffffff}));
+selRing.rotation.x=Math.PI/2; selRing.visible=false; root.add(selRing);
+
+function prob1(q){ const s=Math.sin(q.theta/2); return s*s; }
+
+function gate(q,g){
+  if(!q) return;
+  q.pulse=1.3;
+  switch(g){
+    case 'H': {
+      const p=prob1(q);
+      if(p<0.03){q.theta=Math.PI/2;q.phi=0;}
+      else if(p>0.97){q.theta=Math.PI/2;q.phi=Math.PI;}
+      else {q.theta = q.phi<Math.PI/2 ? 0 : Math.PI; q.phi=0;}
+      break;
+    }
+    case 'X': q.theta=Math.PI-q.theta; q.phi=-q.phi; break;
+    case 'Y': q.theta=Math.PI-q.theta; q.phi=Math.PI-q.phi; break;
+    case 'Z': q.phi+=Math.PI; break;
+    case 'T': q.phi+=Math.PI/4; break;
+  }
+}
+function cnot(ctrl){
+  if(!ctrl||!ctrl.nb.length) return;
+  const lk=ctrl.nb[Math.floor(Math.random()*ctrl.nb.length)];
+  const tgt = lk.a===ctrl?lk.b:lk.a;
+  lk.flash=1.4; ctrl.pulse=1.4;
+  ctrl.entangled=1; tgt.entangled=1;
+  emitPhoton(lk.curve, lk.a!==ctrl, ()=>{ gate(tgt,'X'); tgt.pulse=1.5; });
+}
+function resetAll(){ qubits.forEach(q=>{q.theta=0;q.phi=0;q.entangled=0;q.pulse=0.6;}); }
+
+/* ───────────────── INTERACTION ───────────────── */
+const ray=new THREE.Raycaster(), ndc=new THREE.Vector2();
+let down=null;
+renderer.domElement.addEventListener('pointerdown',e=>down={x:e.clientX,y:e.clientY});
+renderer.domElement.addEventListener('pointerup',e=>{
+  if(!down) return;
+  if(Math.hypot(e.clientX-down.x,e.clientY-down.y)>6){down=null;return;}
+  down=null;
+  ndc.x=(e.clientX/innerWidth)*2-1; ndc.y=-(e.clientY/innerHeight)*2+1;
+  ray.setFromCamera(ndc,camera);
+  const hits=ray.intersectObjects(qubits.map(q=>q.hit),false);
+  if(hits.length){
+    const q=qubits.find(q=>q.hit===hits[0].object);
+    selected = (selected===q)?null:q;
+    if(selected) selected.pulse=1.4;
+    updateKet();
+  }
+});
+renderer.domElement.addEventListener('pointermove',e=>{
+  ndc.x=(e.clientX/innerWidth)*2-1; ndc.y=-(e.clientY/innerHeight)*2+1;
+  ray.setFromCamera(ndc,camera);
+  const hits=ray.intersectObjects(qubits.map(q=>q.hit),false);
+  renderer.domElement.style.cursor = hits.length?'pointer':'default';
+});
+
+document.querySelectorAll('button[data-g]').forEach(b=>{
+  b.onclick=()=>{
+    const g=b.dataset.g;
+    if(g==='CNOT') cnot(selected||qubits[0]);
+    else if(g==='ALLH') qubits.forEach(q=>gate(q,'H'));
+    else if(g==='RUN') runAlgo();
+    else gate(selected||qubits[0], g);
+    updateKet();
+  };
+});
+document.getElementById('bRot').onclick=e=>{controls.autoRotate=!controls.autoRotate;
+  e.target.style.color=controls.autoRotate?'#c9f4ff':'#54748c';};
+document.getElementById('bLbl').onclick=e=>{labelGroup.visible=!labelGroup.visible;
+  e.target.style.color=labelGroup.visible?'#c9f4ff':'#54748c';};
+document.getElementById('bRst').onclick=()=>{resetAll();updateKet();};
+document.getElementById('rSpeed').oninput=e=>speed=e.target.value/100;
+document.getElementById('rBloom').oninput=e=>bloom.strength=e.target.value/100;
+addEventListener('keydown',e=>{ if(e.code==='Space'){e.preventDefault();controls.autoRotate=!controls.autoRotate;} });
+
+let algoTimers=[];
+function runAlgo(){
+  algoTimers.forEach(clearTimeout); algoTimers=[];
+  resetAll();
+  let d=250;
+  qubits.forEach((q,i)=>{ algoTimers.push(setTimeout(()=>{gate(q,'H');},d+i*55)); });
+  d+=qubits.length*55+400;
+  links.forEach((lk,i)=>{ algoTimers.push(setTimeout(()=>{
+    lk.flash=1.4; lk.a.entangled=1; lk.b.entangled=1;
+    emitPhoton(lk.curve,false,()=>{gate(lk.b,'Z');});
+  }, d+i*90)); });
+  d+=links.length*90+600;
+  algoTimers.push(setTimeout(()=>{
+    qubits.forEach((q,i)=>algoTimers.push(setTimeout(()=>{
+      q.theta = Math.random()<prob1(q)?Math.PI:0; q.phi=0; q.pulse=1.6;
+    }, i*45)));
+  }, d));
+}
+
+const kState=document.getElementById('kState'), kSel=document.getElementById('kSel');
+function updateKet(){
+  if(!selected){ kState.textContent='|ψ⟩ = Σ |q₀…q₂₃⟩'; kSel.textContent='AUCUN QUBIT SÉLECTIONNÉ'; return; }
+  const p=prob1(selected), a=Math.sqrt(1-p).toFixed(2), b=Math.sqrt(p).toFixed(2);
+  kState.textContent=`|ψ⟩ = ${a}|0⟩ + ${b}|1⟩`;
+  kSel.textContent=`QUBIT Q${selected.id} · ${selected.freq.toFixed(3)} GHz`;
+}
+updateKet();
+
+/* ───────────────── LOOP ───────────────── */
+const clock=new THREE.Clock();
+let fps=60, acc=0, frames=0;
+const tmpV=new THREE.Vector3(), qt=new THREE.Quaternion(), up=new THREE.Vector3(0,1,0);
+const sE=document.getElementById('sE'), sF=document.getElementById('sF'), sT=document.getElementById('sT');
+
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),0.05), t=clock.elapsedTime;
+
+  // qubits
+  let ent=0, exc=0;
+  qubits.forEach((q,i)=>{
+    const p=prob1(q);
+    if(p>0.02 && p<0.98) q.phi += dt*speed*(1.6+q.freq*0.25);
+    if(p>0.5) exc++;
+    q.entangled=Math.max(0,q.entangled-dt*0.25);
+    ent+=q.entangled;
+    q.pulse=Math.max(0,q.pulse-dt*2.2);
+
+    q.mat.emissive.copy(C0).lerp(C1,p);
+    const breathe=0.35+0.25*Math.sin(t*2.2+i*0.7);
+    q.mat.emissiveIntensity = breathe + p*2.4 + q.pulse*3.0;
+    q.jj.material.color.copy(C0).lerp(C1,p);
+    q.ring.rotation.z += dt*(0.2+p*1.8);
+    q.g.position.y = 0.16 + Math.sin(t*2+i)*0.012 + q.pulse*0.1;
+    q.g.scale.setScalar(1+q.pulse*0.12);
+  });
+  sE.textContent=(ent/qubits.length).toFixed(2);
+  sT.textContent=(128-exc*1.4).toFixed(0)+' µs';
+
+  // selection ring
+  if(selected){
+    selRing.visible=true;
+    selRing.position.set(selected.x,0.2,selected.z);
+    selRing.rotation.z+=dt*1.4;
+    selRing.scale.setScalar(1+0.05*Math.sin(t*6));
+    selRing.material.color.setHSL((t*0.1)%1,0.7,0.75);
+  } else selRing.visible=false;
+
+  // links
+  links.forEach((lk,i)=>{
+    lk.flash=Math.max(0,lk.flash-dt*1.6);
+    const co = (prob1(lk.a)+prob1(lk.b))*0.5;
+    const m=lk.mesh.material;
+    m.emissiveIntensity = 0.35 + 0.25*Math.sin(t*3+i) + co*1.2 + lk.flash*3.5;
+    m.emissive.setHex(lk.flash>0.4?0xd79bff:0xffb545);
+    if(Math.random()<dt*0.35 && co>0.25) emitPhoton(lk.curve, Math.random()<0.5, null);
+  });
+
+  // photons
+  for(let i=active.length-1;i>=0;i--){
+    const a=active[i];
+    a.t += dt*a.sp*speed;
+    if(a.t>=1){
+      a.m.visible=false; pool.push(a.m); active.splice(i,1);
+      if(a.onEnd) a.onEnd();
+      continue;
+    }
+    a.curve.getPointAt(a.rev?1-a.t:a.t, tmpV);
+    a.m.position.copy(tmpV);
+    a.m.scale.setScalar(0.8+0.5*Math.sin(a.t*Math.PI));
+  }
+
+  // readout pulse on feedline
+  const rt=(t*0.14*speed)%1;
+  feedCurve.getPointAt(rt,tmpV);
+  readout.position.copy(tmpV); readGlow.position.copy(tmpV).setY(tmpV.y+0.2);
+  readGlow.intensity = 8+4*Math.sin(t*8);
+  feed.material.emissiveIntensity = 0.7+0.35*Math.sin(t*4);
+
+  // bloch vector
+  const q = selected || qubits[0];
+  const th=q.theta, ph=q.phi;
+  tmpV.set(Math.sin(th)*Math.cos(ph), Math.cos(th), Math.sin(th)*Math.sin(ph)).normalize();
+  qt.setFromUnitVectors(up,tmpV); vec.quaternion.slerp(qt,0.18);
+  const pr=prob1(q);
+  vecStick.material.color.copy(C0).lerp(C1,pr);
+  vecTip.material.color.copy(C0).lerp(C1,pr).offsetHSL(0,0,0.2);
+  bloch.rotation.y = Math.sin(t*0.2)*0.15;
+  bloch.position.y = 2.6+Math.sin(t*0.8)*0.12;
+
+  // ambience
+  cryo.rotation.y += dt*0.05;
+  chipTop.material.emissiveIntensity = 0.45+0.18*Math.sin(t*1.5);
+  dust.rotation.y -= dt*0.02;
+  l1.position.set(Math.cos(t*0.4)*11,5+Math.sin(t*0.6)*2,Math.sin(t*0.4)*11);
+  l2.position.set(Math.cos(t*0.4+2.4)*11,4+Math.cos(t*0.5)*2,Math.sin(t*0.4+2.4)*11);
+
+  controls.update();
+  composer.render();
+
+  acc+=dt; frames++;
+  if(acc>0.5){ fps=frames/acc; frames=0; acc=0; sF.textContent=fps.toFixed(0); }
+}
+animate();
+
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+  composer.setSize(innerWidth,innerHeight);
+});
+
+setTimeout(()=>document.getElementById('load').classList.add('off'),500);
+</script>
+</body>
+</html>
